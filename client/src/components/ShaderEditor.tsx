@@ -4,6 +4,7 @@ import { X, Play, RotateCcw, Save, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Layer } from '@/types/layer';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import Editor from '@monaco-editor/react';
 
 interface ShaderEditorProps {
   layer: Layer | null;
@@ -11,10 +12,80 @@ interface ShaderEditorProps {
   onSave: (customShader: { vertex: string; fragment: string }) => void;
 }
 
+// GLSL language definition for Monaco Editor
+const setupGLSLLanguage = (monaco: any) => {
+  // Register GLSL language
+  monaco.languages.register({ id: 'glsl' });
+
+  // Define GLSL tokens
+  monaco.languages.setMonarchTokensProvider('glsl', {
+    keywords: [
+      'attribute', 'const', 'uniform', 'varying', 'break', 'continue', 'do', 'for', 'while', 
+      'if', 'else', 'in', 'out', 'inout', 'float', 'int', 'void', 'bool', 'true', 'false',
+      'discard', 'return', 'mat2', 'mat3', 'mat4', 'vec2', 'vec3', 'vec4', 'ivec2', 'ivec3', 
+      'ivec4', 'bvec2', 'bvec3', 'bvec4', 'sampler2D', 'samplerCube', 'precision', 'lowp', 
+      'mediump', 'highp', 'struct'
+    ],
+    builtins: [
+      'gl_Position', 'gl_FragColor', 'gl_FragCoord', 'gl_PointSize', 'gl_PointCoord',
+      'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'pow', 'exp', 'log', 'exp2', 'log2',
+      'sqrt', 'inversesqrt', 'abs', 'sign', 'floor', 'ceil', 'fract', 'mod', 'min', 'max',
+      'clamp', 'mix', 'step', 'smoothstep', 'length', 'distance', 'dot', 'cross', 'normalize',
+      'reflect', 'refract', 'texture2D', 'textureCube'
+    ],
+    tokenizer: {
+      root: [
+        [/[a-zA-Z_]\w*/, {
+          cases: {
+            '@keywords': 'keyword',
+            '@builtins': 'predefined',
+            '@default': 'identifier'
+          }
+        }],
+        [/\/\/.*$/, 'comment'],
+        [/\/\*/, 'comment', '@comment'],
+        [/\d*\.\d+([eE][\-+]?\d+)?[fF]?/, 'number.float'],
+        [/\d+[fF]/, 'number.float'],
+        [/\d+/, 'number'],
+        [/"([^"\\]|\\.)*$/, 'string.invalid'],
+        [/"/, 'string', '@string'],
+        [/[{}()\[\]]/, '@brackets'],
+        [/[<>]=?|[!=]=|&&|\|\||[<>=!+\-*/%&|^~]/, 'operator'],
+        [/[;,.]/, 'delimiter'],
+      ],
+      comment: [
+        [/[^\/*]+/, 'comment'],
+        [/\*\//, 'comment', '@pop'],
+        [/[\/*]/, 'comment']
+      ],
+      string: [
+        [/[^\\"]+/, 'string'],
+        [/"/, 'string', '@pop']
+      ],
+    },
+  });
+
+  // Define GLSL theme
+  monaco.editor.defineTheme('glsl-dark', {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [
+      { token: 'keyword', foreground: '569cd6' },
+      { token: 'predefined', foreground: '4ec9b0' },
+      { token: 'number', foreground: 'b5cea8' },
+      { token: 'number.float', foreground: 'b5cea8' },
+      { token: 'string', foreground: 'ce9178' },
+      { token: 'comment', foreground: '6a9955' },
+    ],
+    colors: {}
+  });
+};
+
 export default function ShaderEditor({ layer, onClose, onSave }: ShaderEditorProps) {
   const [vertexShader, setVertexShader] = useState('');
   const [fragmentShader, setFragmentShader] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
+  const [monacoInstance, setMonacoInstance] = useState<any>(null);
 
   const defaultVertexShader = `
 uniform float time;
@@ -169,22 +240,68 @@ void main() {
               </TabsList>
 
               <TabsContent value="vertex" className="flex-1 m-0">
-                <textarea
+                <Editor
+                  height="100%"
+                  defaultLanguage="glsl"
+                  theme="glsl-dark"
                   value={vertexShader}
-                  onChange={(e) => setVertexShader(e.target.value)}
-                  className="w-full h-full p-4 bg-gray-950 text-gray-100 font-mono text-sm resize-none border-none outline-none"
-                  spellCheck={false}
-                  placeholder="Enter vertex shader code..."
+                  onChange={(value) => setVertexShader(value || '')}
+                  onMount={(editor, monaco) => {
+                    if (!monacoInstance) {
+                      setupGLSLLanguage(monaco);
+                      setMonacoInstance(monaco);
+                    }
+                  }}
+                  options={{
+                    minimap: { enabled: false },
+                    fontSize: 14,
+                    lineNumbers: 'on',
+                    automaticLayout: true,
+                    tabSize: 2,
+                    insertSpaces: true,
+                    wordWrap: 'on',
+                    suggest: {
+                      showKeywords: true,
+                      showSnippets: true,
+                    },
+                    quickSuggestions: true,
+                    contextmenu: true,
+                    renderLineHighlight: 'all',
+                    scrollBeyondLastLine: false,
+                  }}
                 />
               </TabsContent>
 
               <TabsContent value="fragment" className="flex-1 m-0">
-                <textarea
+                <Editor
+                  height="100%"
+                  defaultLanguage="glsl"
+                  theme="glsl-dark"
                   value={fragmentShader}
-                  onChange={(e) => setFragmentShader(e.target.value)}
-                  className="w-full h-full p-4 bg-gray-950 text-gray-100 font-mono text-sm resize-none border-none outline-none"
-                  spellCheck={false}
-                  placeholder="Enter fragment shader code..."
+                  onChange={(value) => setFragmentShader(value || '')}
+                  onMount={(editor, monaco) => {
+                    if (!monacoInstance) {
+                      setupGLSLLanguage(monaco);
+                      setMonacoInstance(monaco);
+                    }
+                  }}
+                  options={{
+                    minimap: { enabled: false },
+                    fontSize: 14,
+                    lineNumbers: 'on',
+                    automaticLayout: true,
+                    tabSize: 2,
+                    insertSpaces: true,
+                    wordWrap: 'on',
+                    suggest: {
+                      showKeywords: true,
+                      showSnippets: true,
+                    },
+                    quickSuggestions: true,
+                    contextmenu: true,
+                    renderLineHighlight: 'all',
+                    scrollBeyondLastLine: false,
+                  }}
                 />
               </TabsContent>
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Palette } from 'lucide-react';
 import { Button } from './button';
@@ -8,6 +8,8 @@ interface ColorPickerProps {
   color: string;
   onChange: (color: string) => void;
   showAlpha?: boolean;
+  alpha?: number;
+  onAlphaChange?: (alpha: number) => void;
 }
 
 const presetColors = [
@@ -17,9 +19,14 @@ const presetColors = [
   '#F1948A', '#85C1E9', '#F4D03F', '#AED6F1',
 ];
 
-export default function ColorPicker({ color, onChange, showAlpha = true }: ColorPickerProps) {
+export default function ColorPicker({ color, onChange, showAlpha = true, alpha: propAlpha = 1, onAlphaChange }: ColorPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [alpha, setAlpha] = useState(1);
+  const [alpha, setAlpha] = useState(propAlpha);
+
+  // Sync internal alpha state when prop changes
+  useEffect(() => {
+    setAlpha(propAlpha);
+  }, [propAlpha]);
 
   const hexToRgb = (hex: string) => {
     const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
@@ -45,11 +52,31 @@ export default function ColorPicker({ color, onChange, showAlpha = true }: Color
           variant="outline"
           className="w-full h-10 px-3 justify-start gap-2"
         >
-          <div
-            className="w-6 h-6 rounded border border-gray-600"
-            style={{ backgroundColor: color }}
-          />
+          <div className="relative w-6 h-6 rounded border border-gray-600 overflow-hidden">
+            {/* Transparency checker pattern */}
+            <div 
+              className="absolute inset-0 opacity-50"
+              style={{
+                backgroundImage: 'linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%)',
+                backgroundSize: '4px 4px',
+                backgroundPosition: '0 0, 0 2px, 2px -2px, -2px 0px'
+              }}
+            />
+            {/* Color with alpha */}
+            <div
+              className="absolute inset-0"
+              style={{ 
+                backgroundColor: color,
+                opacity: alpha
+              }}
+            />
+          </div>
           <span className="text-sm font-mono">{color}</span>
+          {showAlpha && alpha < 1 && (
+            <span className="text-xs text-gray-400">
+              α{Math.round(alpha * 100)}%
+            </span>
+          )}
           <Palette className="w-4 h-4 ml-auto" />
         </Button>
       </PopoverTrigger>
@@ -79,7 +106,11 @@ export default function ColorPicker({ color, onChange, showAlpha = true }: Color
                 max="1"
                 step="0.01"
                 value={alpha}
-                onChange={(e) => setAlpha(parseFloat(e.target.value))}
+                onChange={(e) => {
+                  const newAlpha = parseFloat(e.target.value);
+                  setAlpha(newAlpha);
+                  onAlphaChange?.(newAlpha);
+                }}
                 className="w-full"
               />
             </div>

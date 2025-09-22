@@ -6,7 +6,7 @@ export interface CustomShader {
 export interface Layer {
   id: string;
   name: string;
-  type: 'motion' | 'background' | 'static' | 'custom';
+  type: 'motion' | 'background' | 'static' | 'custom' | 'group';
   color: string;
   opacity: number;
   scale: number;
@@ -17,4 +17,10 @@ export interface Layer {
   particleCount?: number;
   size?: number;
   customShader?: CustomShader;
+  
+  // Grouping and hierarchy support
+  parentId?: string;
+  children?: string[];
+  collapsed?: boolean;
+  groupColor?: string;
 }

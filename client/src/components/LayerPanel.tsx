@@ -11,7 +11,13 @@ import {
   Code,
   Plus,
   Trash2,
-  Copy
+  Copy,
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  FolderOpen,
+  Group,
+  Ungroup
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -161,28 +167,16 @@ function SortableLayerItem({
         </div>
       </div>
 
-      {/* Color and Opacity */}
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <Label className="text-sm text-gray-300 mb-2 block">Color</Label>
-          <ColorPicker
-            color={layer.color}
-            onChange={(color) => onUpdate(layer.id, { color })}
-          />
-        </div>
-        <div>
-          <Label className="text-sm text-gray-300 mb-2 block">
-            Opacity: {(layer.opacity * 100).toFixed(0)}%
-          </Label>
-          <Slider
-            value={[layer.opacity]}
-            onValueChange={([opacity]) => onUpdate(layer.id, { opacity })}
-            min={0}
-            max={1}
-            step={0.01}
-            className="w-full"
-          />
-        </div>
+      {/* Color with Alpha Channel */}
+      <div>
+        <Label className="text-sm text-gray-300 mb-2 block">Color & Transparency</Label>
+        <ColorPicker
+          color={layer.color}
+          onChange={(color) => onUpdate(layer.id, { color })}
+          alpha={layer.opacity}
+          onAlphaChange={(opacity) => onUpdate(layer.id, { opacity })}
+          showAlpha={true}
+        />
       </div>
 
       {/* Scale Control */}
@@ -241,7 +235,21 @@ function SortableLayerItem({
 export default function LayerPanel() {
   const [isOpen, setIsOpen] = useState(false);
   const [shaderEditorLayer, setShaderEditorLayer] = useState<Layer | null>(null);
-  const { layers, updateLayer, moveLayer, addLayer, deleteLayer, duplicateLayer, reorderLayers } = useLayerStore();
+  const [selectedLayers, setSelectedLayers] = useState<string[]>([]);
+  const { 
+    layers, 
+    updateLayer, 
+    moveLayer, 
+    addLayer, 
+    deleteLayer, 
+    duplicateLayer, 
+    reorderLayers,
+    createGroup,
+    addToGroup,
+    removeFromGroup,
+    toggleGroupCollapse,
+    ungroupLayers
+  } = useLayerStore();
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -260,6 +268,43 @@ export default function LayerPanel() {
       const newLayers = arrayMove(layers, oldIndex, newIndex);
       reorderLayers(newLayers.map((layer, index) => ({ ...layer, order: index })));
     }
+  };
+
+  // Helper functions for layer grouping
+  const handleCreateGroup = () => {
+    if (selectedLayers.length > 1) {
+      createGroup(`Group ${Date.now()}`, selectedLayers);
+      setSelectedLayers([]);
+    }
+  };
+
+  const handleToggleLayerSelection = (layerId: string, event: React.MouseEvent) => {
+    if (event.ctrlKey || event.metaKey) {
+      setSelectedLayers(prev => 
+        prev.includes(layerId) 
+          ? prev.filter(id => id !== layerId)
+          : [...prev, layerId]
+      );
+    } else {
+      setSelectedLayers([layerId]);
+    }
+  };
+
+  // Get layers organized hierarchically
+  const getVisibleLayers = () => {
+    return layers
+      .filter(layer => !layer.parentId) // Only top-level layers and groups
+      .sort((a, b) => a.order - b.order);
+  };
+
+  const getChildLayers = (parentId: string) => {
+    const parent = layers.find(l => l.id === parentId);
+    if (!parent?.children) return [];
+    
+    return parent.children
+      .map(childId => layers.find(l => l.id === childId))
+      .filter(Boolean)
+      .sort((a, b) => (a!.order || 0) - (b!.order || 0)) as Layer[];
   };
 
   const handleMoveUp = (id: string) => {
